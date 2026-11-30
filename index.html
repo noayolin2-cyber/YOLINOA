@@ -178,9 +178,9 @@
             <button id="prev-week-btn" title="שבוע קודם" class="p-2.5 sm:p-2 rounded-xl hover:bg-purple-50 active:bg-purple-100 text-slate-600 hover:text-purple-700 transition">
               <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
-            <div id="week-range-label" class="px-2 sm:px-3 text-xs sm:text-sm font-bold text-slate-700 min-w-[115px] sm:min-w-[130px] text-center">
+            <button type="button" id="week-range-label" title="פתיחת לוח שנה" class="px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-700 min-w-[115px] sm:min-w-[130px] text-center hover:bg-purple-50 active:bg-purple-100 transition">
               השבוע הנוכחי
-            </div>
+            </button>
             <button id="next-week-btn" title="שבוע הבא" class="p-2.5 sm:p-2 rounded-xl hover:bg-purple-50 active:bg-purple-100 text-slate-600 hover:text-purple-700 transition">
               <i data-lucide="chevron-left" class="w-4 h-4"></i>
             </button>
@@ -217,7 +217,7 @@
       </div>
 
       <!-- Mobile Quick Day Jump Bar (Visible on Mobile/Tablet) -->
-      <div id="mobile-day-strip" class="xl:hidden mt-3 pt-3 border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+      <div id="mobile-day-strip" class="mt-3 pt-3 border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
         <!-- Injected dynamically via JS for quick 1-tap day scroll/focus -->
       </div>
 
@@ -670,6 +670,26 @@
     </div>
   </div>
 
+  <!-- לוח חודשי: בחירת יום מסוים -->
+  <div id="cal-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-sm w-full p-5 shadow-2xl border-t-2 sm:border-2 border-purple-100 modal-animate">
+      <div class="w-10 h-1.5 rounded-full bg-slate-200 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between">
+        <button type="button" id="cal-prev" title="חודש קודם" class="p-2.5 rounded-xl text-slate-600 hover:bg-purple-50"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>
+        <h3 id="cal-title" class="text-base font-extrabold text-slate-800"></h3>
+        <button type="button" id="cal-next" title="חודש הבא" class="p-2.5 rounded-xl text-slate-600 hover:bg-purple-50"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+      </div>
+      <div class="mt-3 grid grid-cols-7 text-center text-[11px] font-bold text-slate-400">
+        <span>א׳</span><span>ב׳</span><span>ג׳</span><span>ד׳</span><span>ה׳</span><span>ו׳</span><span>ש׳</span>
+      </div>
+      <div id="cal-grid" class="mt-1 grid grid-cols-7 gap-1"></div>
+      <div class="mt-4 flex items-center justify-between gap-2">
+        <button type="button" id="cal-today" class="px-4 py-2.5 rounded-2xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">היום</button>
+        <button type="button" id="cal-close" class="px-4 py-2.5 rounded-2xl text-xs font-bold text-slate-600 hover:bg-slate-100">סגירה</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Backup / Import Modal: copy all data as text, or paste data from another place -->
   <div id="backup-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs">
     <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-t-2 sm:border-2 border-purple-100 modal-animate">
@@ -865,6 +885,7 @@
     }
 
     let currentWeekOffset = 0;
+    let focusDateKey = null;   // יום שנבחר להצגה לבד (null = כל השבוע)
     let sortByUrgency = false;
     let urgencyFilter = 'all';
 
@@ -1438,24 +1459,45 @@
       const weekDates = getWeekDates(currentWeekOffset);
       const todayKey = formatDateKey(new Date());
 
+      // יום שנבחר שלא נמצא בשבוע המוצג — חוזרים לתצוגת שבוע
+      if (focusDateKey && !weekDates.some((d) => formatDateKey(d) === focusDateKey)) focusDateKey = null;
+
       const firstLabel = formatDisplayDate(weekDates[0]);
       const lastLabel = formatDisplayDate(weekDates[6]);
       const prefix = currentWeekOffset === 0 ? 'השבוע • ' : '';
-      document.getElementById('week-range-label').textContent = `${prefix}${firstLabel} - ${lastLabel}`;
+      if (focusDateKey) {
+        const fIdx = weekDates.findIndex((d) => formatDateKey(d) === focusDateKey);
+        document.getElementById('week-range-label').textContent = `${DAYS_HEBREW[fIdx].name} • ${formatDisplayDate(weekDates[fIdx])}`;
+      } else {
+        document.getElementById('week-range-label').textContent = `${prefix}${firstLabel} - ${lastLabel}`;
+      }
 
       // Render Mobile Quick Day Strip
       const mobileDayStrip = document.getElementById('mobile-day-strip');
       if (mobileDayStrip) {
         mobileDayStrip.innerHTML = '';
+        // כפתור "כל השבוע" — מבטל את סינון היום
+        const allPill = document.createElement('button');
+        allPill.type = 'button';
+        allPill.className = `shrink-0 px-3 py-1.5 rounded-2xl text-xs font-bold border transition ${
+          !focusDateKey ? 'bg-slate-800 text-white border-slate-800' : 'bg-white/90 text-slate-700 border-purple-100 active:bg-purple-50'
+        }`;
+        allPill.textContent = 'כל השבוע';
+        allPill.addEventListener('click', () => { focusDateKey = null; renderWeek(); });
+        mobileDayStrip.appendChild(allPill);
+
         weekDates.forEach((dateObj, idx) => {
           const dayMeta = DAYS_HEBREW[idx];
           const dateKey = formatDateKey(dateObj);
           const isToday = dateKey === todayKey;
+          const isFocus = dateKey === focusDateKey;
           const count = getTasksForDate(dateKey, idx).length;
 
           const pill = document.createElement('button');
           pill.type = 'button';
           pill.className = `shrink-0 px-3 py-1.5 rounded-2xl text-xs font-bold border transition flex items-center gap-1.5 ${
+            isFocus ? 'ring-2 ring-slate-800 ring-offset-1 ' : ''
+          }${
             isToday
               ? 'bg-gradient-to-l from-pink-500 to-purple-500 text-white border-transparent shadow-xs'
               : 'bg-white/90 text-slate-700 border-purple-100 active:bg-purple-50'
@@ -1465,11 +1507,10 @@
             <span class="opacity-80 text-[11px]">${formatDisplayDate(dateObj)}</span>
             ${count > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] ${isToday ? 'bg-white/25 text-white' : 'bg-purple-100 text-purple-700'}">${count}</span>` : ''}
           `;
+          // לחיצה על יום: מציגה רק אותו. לחיצה נוספת על אותו יום: חזרה לכל השבוע
           pill.addEventListener('click', () => {
-            const targetCol = document.getElementById(`day-col-${idx}`);
-            if (targetCol) {
-              targetCol.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
+            focusDateKey = isFocus ? null : dateKey;
+            renderWeek();
           });
           mobileDayStrip.appendChild(pill);
         });
@@ -1481,11 +1522,14 @@
         const dayMeta = DAYS_HEBREW[idx];
         const dateKey = formatDateKey(dateObj);
         const isToday = dateKey === todayKey;
+        if (focusDateKey && dateKey !== focusDateKey) return;   // תצוגת יום: מדלגים על שאר הימים
         const dayTasks = getTasksForDate(dateKey, idx);
 
         const col = document.createElement('section');
         col.id = `day-col-${idx}`;
         col.className = `glass-panel rounded-3xl flex flex-col overflow-hidden shadow-xs transition scroll-mt-4 ${
+          focusDateKey ? 'col-span-full ' : ''
+        }${
           isToday ? 'ring-2 ring-purple-300 shadow-md shadow-purple-100' : ''
         }`;
 
@@ -2176,18 +2220,27 @@
      * 9. EVENT LISTENERS & INITIALIZATION
      * ============================================================================
      */
+    function shiftFocusDays(days) {
+      if (!focusDateKey) return;
+      const [y, m, d] = focusDateKey.split('-').map(Number);
+      focusDateKey = formatDateKey(new Date(y, m - 1, d + days));
+    }
+
     document.getElementById('prev-week-btn').addEventListener('click', () => {
+      shiftFocusDays(-7);
       currentWeekOffset--;
       renderWeek();
     });
 
     document.getElementById('next-week-btn').addEventListener('click', () => {
+      shiftFocusDays(7);
       currentWeekOffset++;
       renderWeek();
     });
 
     document.getElementById('today-week-btn').addEventListener('click', () => {
       currentWeekOffset = 0;
+      focusDateKey = null;
       renderWeek();
       showToast('חזרת לשבוע הנוכחי 📅');
     });
@@ -2204,8 +2257,15 @@
       renderWeek();
     });
 
-    document.getElementById('open-add-modal-btn').addEventListener('click', () => openAddModal(new Date().getDay()));
-    document.getElementById('mobile-fab-add-btn').addEventListener('click', () => openAddModal(new Date().getDay()));
+    function defaultAddDay() {
+      if (focusDateKey) {
+        const [y, m, d] = focusDateKey.split('-').map(Number);
+        return new Date(y, m - 1, d).getDay();
+      }
+      return new Date().getDay();
+    }
+    document.getElementById('open-add-modal-btn').addEventListener('click', () => openAddModal(defaultAddDay()));
+    document.getElementById('mobile-fab-add-btn').addEventListener('click', () => openAddModal(defaultAddDay()));
     document.getElementById('close-modal-btn').addEventListener('click', closeModal);
     document.getElementById('cancel-modal-btn').addEventListener('click', closeModal);
 
@@ -2269,6 +2329,82 @@
         ]
       });
     });
+
+    /**
+     * לוח חודשי: לוחצים על התאריכים שבין החצים, בוחרים יום,
+     * והלו״ז קופץ לשבוע של אותו יום ומציג רק אותו.
+     */
+    const MONTHS_HEBREW = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+    const calModal = document.getElementById('cal-modal');
+    let calYear, calMonth;   // החודש שמוצג בלוח
+
+    function openCalendar() {
+      // פותחים בחודש של היום שנבחר, או של השבוע שמוצג
+      const base = focusDateKey
+        ? new Date(...focusDateKey.split('-').map((v, i) => Number(v) - (i === 1 ? 1 : 0)))
+        : getWeekDates(currentWeekOffset)[0];
+      calYear = base.getFullYear();
+      calMonth = base.getMonth();
+      renderCalendar();
+      calModal.classList.remove('hidden');
+      calModal.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+    }
+    function closeCalendar() {
+      calModal.classList.add('hidden');
+      calModal.classList.remove('flex');
+    }
+
+    function renderCalendar() {
+      document.getElementById('cal-title').textContent = `${MONTHS_HEBREW[calMonth]} ${calYear}`;
+      const grid = document.getElementById('cal-grid');
+      const todayKey = formatDateKey(new Date());
+      const firstDow = new Date(calYear, calMonth, 1).getDay();       // באיזה יום בשבוע מתחיל החודש
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      let html = '';
+      for (let i = 0; i < firstDow; i++) html += '<span></span>';     // תאים ריקים לפני היום הראשון
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateObj = new Date(calYear, calMonth, day);
+        const key = formatDateKey(dateObj);
+        const hasTasks = getTasksForDate(key, dateObj.getDay()).length > 0;
+        const isToday = key === todayKey;
+        const isFocus = key === focusDateKey;
+        html += `<button type="button" data-cal-date="${key}" class="relative h-10 rounded-xl text-sm font-bold transition ${
+          isFocus ? 'bg-gradient-to-l from-pink-500 to-purple-500 text-white'
+            : isToday ? 'ring-2 ring-purple-300 text-purple-700 hover:bg-purple-50'
+            : 'text-slate-700 hover:bg-purple-50'
+        }">${day}${hasTasks ? `<span class="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full ${isFocus ? 'bg-white' : 'bg-purple-400'}"></span>` : ''}</button>`;
+      }
+      grid.innerHTML = html;
+    }
+
+    function pickCalendarDate(key) {
+      currentWeekOffset = calculateWeekOffsetForDateKey(key);
+      focusDateKey = key;
+      if (urgencyFilter === 'deadlines') {           // מרשימת ההגשות חוזרים ללו״ז
+        urgencyFilter = 'all';
+        document.getElementById('urgency-filter').value = 'all';
+      }
+      closeCalendar();
+      renderWeek();
+    }
+
+    document.getElementById('week-range-label').addEventListener('click', openCalendar);
+    document.getElementById('cal-prev').addEventListener('click', () => {
+      calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; }
+      renderCalendar();
+    });
+    document.getElementById('cal-next').addEventListener('click', () => {
+      calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    });
+    document.getElementById('cal-grid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cal-date]');
+      if (btn) pickCalendarDate(btn.dataset.calDate);
+    });
+    document.getElementById('cal-today').addEventListener('click', () => pickCalendarDate(formatDateKey(new Date())));
+    document.getElementById('cal-close').addEventListener('click', closeCalendar);
+    calModal.addEventListener('click', (e) => { if (e.target === calModal) closeCalendar(); });
 
     // Notifications Modal Listeners
     const notifModal = document.getElementById('notif-modal');
@@ -3068,7 +3204,7 @@
               saveData();
               renderWeek();
               closeBackupModal();
-              showToast('הגיבוי נטען ונשמר בענן ✨');
+              showToast(IS_STANDALONE ? 'הגיבוי נטען ונשמר ✨' : 'הגיבוי נטען ונשמר בענן ✨');
             }
           },
           {

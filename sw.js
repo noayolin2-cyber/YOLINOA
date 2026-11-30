@@ -1,6 +1,6 @@
 // Service worker: מאפשר לפתוח את האתר גם בלי אינטרנט.
 // קודם מנסים להביא מהרשת (כדי לקבל תמיד את הגרסה החדשה), ואם אין רשת — מהעותק השמור.
-const CACHE = 'yolinoa-v1';
+const CACHE = 'yolinoa-v2';
 const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
