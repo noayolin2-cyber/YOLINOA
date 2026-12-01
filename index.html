@@ -204,8 +204,22 @@
 
           <!-- Temporary routines (cleaning etc.) -->
           <button id="open-routine-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white/90 hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 transition">
-            <span>🧹</span>
+            <span>⏰</span>
             <span id="routine-btn-text">משימות זמניות</span>
+          </button>
+
+          <!-- משימות שלא בוצעו (עבר להן התאריך) -->
+          <button id="open-overdue-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white/90 hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 transition">
+            <span>👎</span>
+            <span>לא בוצעו</span>
+            <span id="overdue-count" class="hidden px-1.5 rounded-full text-[11px] bg-amber-100 text-amber-800"></span>
+          </button>
+
+          <!-- משימות ללא תאריך -->
+          <button id="open-undated-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white/90 hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 transition">
+            <span>📋</span>
+            <span>ללא תאריך</span>
+            <span id="undated-count" class="hidden px-1.5 rounded-full text-[11px] bg-slate-100 text-slate-700"></span>
           </button>
 
           <!-- Add Task CTA (Desktop/Tablet) -->
@@ -215,6 +229,11 @@
           </button>
         </div>
       </div>
+
+      <!-- תזכורת: משימות שעבר להן התאריך ולא בוצעו -->
+      <button type="button" id="overdue-banner" class="hidden mt-3 w-full text-right rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs sm:text-sm font-bold text-amber-900 hover:bg-amber-100 transition">
+        👎 <span id="overdue-banner-text"></span> <span class="underline">לטיפול ←</span>
+      </button>
 
       <!-- Mobile Quick Day Jump Bar (Visible on Mobile/Tablet) -->
       <div id="mobile-day-strip" class="mt-3 pt-3 border-t border-purple-100/80 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -690,6 +709,23 @@
     </div>
   </div>
 
+  <!-- חלון הרשימות: "לא בוצעו" ו"ללא תאריך" -->
+  <div id="lists-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-t-2 sm:border-2 border-slate-100 modal-animate max-h-[94vh] overflow-y-auto">
+      <div class="w-10 h-1.5 rounded-full bg-slate-200 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-bold">
+          <button type="button" data-lists-tab="overdue" class="px-3 py-2 rounded-lg transition">👎 לא בוצעו</button>
+          <button type="button" data-lists-tab="undated" class="px-3 py-2 rounded-lg transition">📋 ללא תאריך</button>
+        </div>
+        <button id="lists-close-btn" title="סגירה" class="p-2.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="lists-body" class="mt-4"></div>
+    </div>
+  </div>
+
   <!-- Backup / Import Modal: copy all data as text, or paste data from another place -->
   <div id="backup-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs">
     <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-t-2 sm:border-2 border-purple-100 modal-animate">
@@ -961,6 +997,7 @@
         recurringSeries: Array.isArray(obj && obj.recurringSeries) ? obj.recurringSeries : [],
         appliedImports: Array.isArray(obj && obj.appliedImports) ? obj.appliedImports : [], // imports already added (so they aren't added twice)
         routines: Array.isArray(obj && obj.routines) ? obj.routines : null, // her saved routines (null = use the built-in ones)
+        undatedTasks: Array.isArray(obj && obj.undatedTasks) ? obj.undatedTasks : [], // משימות ללא תאריך
         updatedAt: Number(obj && obj.updatedAt) || 0
       };
     }
@@ -1449,6 +1486,7 @@
      */
     function renderWeek() {
       const grid = document.getElementById('week-grid');
+      updateListButtons();   // המספרים על "לא בוצעו" / "ללא תאריך" ופס התזכורת
       const dayStrip = document.getElementById('mobile-day-strip');
       if (urgencyFilter === 'deadlines') {
         if (dayStrip) dayStrip.classList.add('hidden');
@@ -2603,7 +2641,7 @@
 
     // Toast + chime + system notification + voice
     function announce(text, voiceOn = Boolean(session && session.voice)) {
-      triggerSystemNotification('Yolinoa 🧹', text);
+      triggerSystemNotification('Yolinoa ⏰', text);
       setTimeout(() => speak(text, voiceOn), 600);   // after the chime
     }
 
@@ -3152,6 +3190,323 @@
       }
     });
     setInterval(routineTick, 1000);
+
+    /**
+     * ============================================================================
+     * 11. משימות שלא בוצעו + משימות ללא תאריך
+     * "לא בוצעו": משימות חד-פעמיות שהתאריך שלהן עבר והן לא סומנו כבוצעו.
+     *              אפשר לחדש אותן להיום / למחר / לתאריך אחר, לסמן בוצע, או להעביר ל"ללא תאריך".
+     * "ללא תאריך": רשימת משימות פתוחות. כשמתפנה זמן — "שיבוץ" ליום ושעה, והמשימה עוברת ללו״ז.
+     * ============================================================================
+     */
+    const listsModal = document.getElementById('lists-modal');
+    let listsView = 'overdue';            // איזו רשימה מוצגת
+    let schedulingId = null;              // משימה ללא תאריך שפתוח לה טופס שיבוץ
+    const OVERDUE_REMIND_KEY = 'yolinoa_overdue_reminded_v1';
+
+    // משימות חד-פעמיות שהיום שלהן עבר ולא בוצעו (משימות קבועות לא נכנסות — הן חוזרות בשבוע הבא)
+    function getOverdueTasks() {
+      const todayKey = formatDateKey(new Date());
+      return appData.singleTasks
+        .filter((t) => !t.completed && t.dateKey && t.dateKey < todayKey)
+        .sort((a, b) => (a.dateKey + (a.startTime || '')).localeCompare(b.dateKey + (b.startTime || '')));
+    }
+    function getUndatedTasks() {
+      if (!Array.isArray(appData.undatedTasks)) appData.undatedTasks = [];
+      return appData.undatedTasks;
+    }
+
+    function dateKeyPlusDays(days) {
+      const d = new Date();
+      return formatDateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days));
+    }
+    function daysAgoText(dateKey) {
+      const [y, m, d] = dateKey.split('-').map(Number);
+      const t = new Date();
+      const diff = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 86400000);
+      return diff === 1 ? 'אתמול' : `לפני ${diff} ימים`;
+    }
+
+    // מעדכן את המספרים על הכפתורים ואת פס התזכורת (נקרא אחרי כל ציור של הלו״ז)
+    function updateListButtons() {
+      const overdue = getOverdueTasks().length;
+      const undated = getUndatedTasks().length;
+      const oc = document.getElementById('overdue-count');
+      const uc = document.getElementById('undated-count');
+      const banner = document.getElementById('overdue-banner');
+      if (oc) { oc.textContent = overdue; oc.classList.toggle('hidden', overdue === 0); }
+      if (uc) { uc.textContent = undated; uc.classList.toggle('hidden', undated === 0); }
+      if (banner) {
+        banner.classList.toggle('hidden', overdue === 0);
+        document.getElementById('overdue-banner-text').textContent =
+          overdue === 1 ? 'יש משימה אחת שלא בוצעה ועבר לה הזמן' : `יש ${overdue} משימות שלא בוצעו ועבר להן הזמן`;
+      }
+    }
+
+    // תזכורת קופצת פעם ביום כשיש משימות שלא בוצעו
+    function remindOverdueOncePerDay() {
+      const n = getOverdueTasks().length;
+      if (!n) return;
+      const todayKey = formatDateKey(new Date());
+      try {
+        if (localStorage.getItem(OVERDUE_REMIND_KEY) === todayKey) return;
+        localStorage.setItem(OVERDUE_REMIND_KEY, todayKey);
+      } catch (e) {}
+      triggerSystemNotification('תזכורת מ-Yolinoa 👎',
+        n === 1 ? 'משימה אחת לא בוצעה. אפשר לחדש אותה ב״לא בוצעו״.' : `${n} משימות לא בוצעו. אפשר לחדש אותן ב״לא בוצעו״.`);
+    }
+
+    function openLists(view) {
+      listsView = view;
+      schedulingId = null;
+      renderListsModal();
+      listsModal.classList.remove('hidden');
+      listsModal.classList.add('flex');
+    }
+    function closeLists() {
+      listsModal.classList.add('hidden');
+      listsModal.classList.remove('flex');
+    }
+
+    function catSelectOptions(selected) {
+      return Object.entries(CATEGORIES_META)
+        .map(([k, m]) => `<option value="${k}" ${k === selected ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('');
+    }
+
+    function renderListsModal() {
+      // לשוניות
+      listsModal.querySelectorAll('[data-lists-tab]').forEach((b) => {
+        const on = b.dataset.listsTab === listsView;
+        b.className = `px-3 py-2 rounded-lg transition ${on ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'}`;
+      });
+      const body = document.getElementById('lists-body');
+
+      if (listsView === 'overdue') {
+        const list = getOverdueTasks();
+        if (!list.length) {
+          body.innerHTML = '<div class="text-center py-10 text-sm text-slate-400">אין משימות שעבר להן הזמן 🎉</div>';
+        } else {
+          body.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <p class="text-sm text-slate-600">משימות שהיום שלהן עבר ולא סומנו כבוצעו.</p>
+              <button type="button" data-ov-all-today class="px-3 py-2 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700">לחדש הכל להיום</button>
+            </div>
+            <div class="flex flex-col gap-2.5">${list.map((t) => {
+              const cat = resolveTaskCategory(t);
+              const theme = CARD_COLORS[cat.color] || CARD_COLORS.slate;
+              const [y, m, d] = t.dateKey.split('-').map(Number);
+              const dObj = new Date(y, m - 1, d);
+              return `
+                <article class="relative rounded-2xl border ${theme.border} ${theme.bg} p-3.5 pr-4">
+                  <span class="absolute right-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${theme.strip}"></span>
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-bold text-slate-800 break-words">${escapeHtml(t.title)}</h3>
+                      <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <span class="bg-white/80 px-2 py-0.5 rounded-lg border border-slate-100">${DAYS_HEBREW[dObj.getDay()].name} • ${formatDisplayDate(dObj)}${t.startTime ? ' • ' + escapeHtml(t.startTime) : ''}</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${cat.pillClass}">${cat.icon} ${escapeHtml(cat.label)}</span>
+                        ${t.renewCount ? `<span class="text-[11px]">חודשה ${t.renewCount === 1 ? 'פעם אחת' : t.renewCount + ' פעמים'}</span>` : ''}
+                      </div>
+                    </div>
+                    <span class="shrink-0 px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800">${daysAgoText(t.dateKey)}</span>
+                  </div>
+                  <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-ov-renew="${escapeHtml(t.id)}" data-days="0" class="px-3 py-2 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700">🔁 לחדש להיום</button>
+                    <button type="button" data-ov-renew="${escapeHtml(t.id)}" data-days="1" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50">למחר</button>
+                    <label class="inline-flex items-center gap-1 px-2 py-1 rounded-xl text-xs font-bold text-slate-700 bg-white border border-slate-200">
+                      📅 <input type="date" data-ov-date="${escapeHtml(t.id)}" min="${dateKeyPlusDays(0)}" class="bg-transparent text-xs focus:outline-none" />
+                    </label>
+                    <button type="button" data-ov-done="${escapeHtml(t.id)}" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50">✓ בוצע</button>
+                    <button type="button" data-ov-undated="${escapeHtml(t.id)}" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50">📋 ללא תאריך</button>
+                    <button type="button" data-ov-del="${escapeHtml(t.id)}" title="מחיקה" class="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-white"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                </article>`;
+            }).join('')}</div>`;
+        }
+      }
+
+      if (listsView === 'undated') {
+        // מסודר לפי דחיפות, ואז לפי מתי נוסף
+        const list = [...getUndatedTasks()].sort((a, b) =>
+          ((URGENCY_META[a.urgency]?.weight || 9) - (URGENCY_META[b.urgency]?.weight || 9)) || ((a.createdAt || 0) - (b.createdAt || 0)));
+        const urgOptions = Object.entries(URGENCY_META).map(([k, u]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${u.icon} ${u.label}</option>`).join('');
+        body.innerHTML = `
+          <p class="text-sm text-slate-600 mb-3">משימות שצריך לעשות מתישהו, בלי יום ושעה. כשמתפנה זמן — ״שיבוץ״, והמשימה נכנסת ללו״ז.</p>
+          <form id="undated-add-form" class="rounded-2xl bg-slate-50 border border-slate-100 p-3 flex flex-wrap items-center gap-2">
+            <input type="text" id="undated-title" required placeholder="מה צריך לעשות?" class="flex-1 min-w-[160px] rounded-xl border border-slate-200 px-3 py-2.5 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-300" />
+            <select id="undated-cat" class="rounded-xl border border-slate-200 px-2 py-2.5 text-sm text-slate-700">${catSelectOptions('work')}</select>
+            <select id="undated-urg" class="rounded-xl border border-slate-200 px-2 py-2.5 text-sm text-slate-700">${urgOptions}</select>
+            <button type="submit" class="px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-l from-pink-500 via-purple-500 to-indigo-500">+ הוספה</button>
+          </form>
+          <div class="mt-3 flex flex-col gap-2.5">
+            ${list.length ? list.map((t) => {
+              const cat = resolveTaskCategory(t);
+              const theme = CARD_COLORS[cat.color] || CARD_COLORS.slate;
+              const urg = URGENCY_META[t.urgency] || URGENCY_META.normal;
+              const open = schedulingId === t.id;
+              return `
+                <article class="relative rounded-2xl border ${theme.border} ${theme.bg} p-3.5 pr-4">
+                  <span class="absolute right-1.5 top-2.5 bottom-2.5 w-1 rounded-full ${theme.strip}"></span>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-bold text-slate-800 break-words">${escapeHtml(t.title)}</h3>
+                      <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${cat.pillClass}">${cat.icon} ${escapeHtml(cat.label)}</span>
+                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${urg.badgeClass}">${urg.icon} ${urg.label}</span>
+                      </div>
+                      ${t.notes ? `<p class="mt-1.5 text-xs text-slate-600">${escapeHtml(t.notes)}</p>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                      <button type="button" data-un-schedule="${escapeHtml(t.id)}" class="px-3 py-2 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700">📅 שיבוץ</button>
+                      <button type="button" data-un-done="${escapeHtml(t.id)}" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50">✓ בוצע</button>
+                      <button type="button" data-un-del="${escapeHtml(t.id)}" title="מחיקה" class="p-2 rounded-xl text-slate-400 hover:text-slate-800 hover:bg-white"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </div>
+                  </div>
+                  ${open ? `
+                    <div class="mt-3 pt-3 border-t border-white/80 flex flex-wrap items-end gap-2">
+                      <label class="text-xs font-bold text-slate-700">יום
+                        <input type="date" id="sch-date" value="${dateKeyPlusDays(0)}" class="block mt-1 rounded-xl border border-slate-200 px-2 py-2 text-sm" /></label>
+                      <label class="text-xs font-bold text-slate-700">משעה
+                        <input type="time" id="sch-start" value="09:00" class="block mt-1 rounded-xl border border-slate-200 px-2 py-2 text-sm" /></label>
+                      <label class="text-xs font-bold text-slate-700">עד
+                        <input type="time" id="sch-end" value="10:00" class="block mt-1 rounded-xl border border-slate-200 px-2 py-2 text-sm" /></label>
+                      <button type="button" data-un-confirm="${escapeHtml(t.id)}" class="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700">הכנסה ללו״ז</button>
+                    </div>` : ''}
+                </article>`;
+            }).join('') : '<div class="text-center py-8 text-sm text-slate-400">הרשימה ריקה. מוסיפים כאן משימות שאין להן עדיין יום ושעה.</div>'}
+          </div>`;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ---------- פעולות ----------
+    function renewTask(id, dateKey) {
+      const t = appData.singleTasks.find((x) => x.id === id);
+      if (!t) return;
+      t.dateKey = dateKey;
+      t.renewCount = (t.renewCount || 0) + 1;
+      saveData();
+      renderWeek();
+      renderListsModal();
+      const [y, m, d] = dateKey.split('-');
+      showToast(dateKey === dateKeyPlusDays(0) ? 'המשימה חודשה להיום 🔁' : `המשימה חודשה ל-${d}/${m} 🔁`);
+    }
+
+    function afterListChange(msg) {
+      saveData();
+      renderWeek();
+      renderListsModal();
+      if (msg) showToast(msg);
+    }
+
+    document.getElementById('lists-body').addEventListener('click', (e) => {
+      const el = e.target.closest('button');
+      if (!el) return;
+      const d = el.dataset;
+
+      // --- לא בוצעו ---
+      if (d.ovAllToday !== undefined) {
+        const today = dateKeyPlusDays(0);
+        const list = getOverdueTasks();
+        list.forEach((t) => { t.dateKey = today; t.renewCount = (t.renewCount || 0) + 1; });
+        afterListChange(`${list.length} משימות חודשו להיום 🔁`);
+        return;
+      }
+      if (d.ovRenew) { renewTask(d.ovRenew, dateKeyPlusDays(Number(d.days))); return; }
+      if (d.ovDone) {
+        const t = appData.singleTasks.find((x) => x.id === d.ovDone);
+        if (t) t.completed = true;
+        afterListChange('כל הכבוד! סומן כבוצע 🎉');
+        return;
+      }
+      if (d.ovUndated) {
+        const t = appData.singleTasks.find((x) => x.id === d.ovUndated);
+        if (!t) return;
+        appData.singleTasks = appData.singleTasks.filter((x) => x.id !== t.id);
+        getUndatedTasks().push({
+          id: 'u-' + Date.now(), title: t.title, category: t.category, customCategory: t.customCategory || '',
+          color: t.color, urgency: t.urgency || 'normal', notes: t.notes || '', createdAt: Date.now()
+        });
+        afterListChange('הועבר לרשימת ״ללא תאריך״ 📋');
+        return;
+      }
+      if (d.ovDel) {
+        appData.singleTasks = appData.singleTasks.filter((x) => x.id !== d.ovDel);
+        afterListChange('המשימה נמחקה');
+        return;
+      }
+
+      // --- ללא תאריך ---
+      if (d.unSchedule) {
+        schedulingId = schedulingId === d.unSchedule ? null : d.unSchedule;
+        renderListsModal();
+        return;
+      }
+      if (d.unConfirm) {
+        const t = getUndatedTasks().find((x) => x.id === d.unConfirm);
+        const dateKey = document.getElementById('sch-date').value;
+        if (!t || !dateKey) { showToast('צריך לבחור יום'); return; }
+        appData.singleTasks.push({
+          id: 't-' + Date.now(), dateKey, title: t.title,
+          startTime: document.getElementById('sch-start').value || '09:00',
+          endTime: document.getElementById('sch-end').value || '',
+          urgency: t.urgency || 'normal', category: t.category, customCategory: t.customCategory || '',
+          color: t.color, reminderMinutes: '15', notes: t.notes || '', completed: false
+        });
+        appData.undatedTasks = getUndatedTasks().filter((x) => x.id !== t.id);
+        schedulingId = null;
+        currentWeekOffset = calculateWeekOffsetForDateKey(dateKey);   // קופצים לשבוע של המשימה
+        const [y, m, dd] = dateKey.split('-');
+        afterListChange(`המשימה שובצה ל-${dd}/${m} 📅`);
+        return;
+      }
+      if (d.unDone) {
+        appData.undatedTasks = getUndatedTasks().filter((x) => x.id !== d.unDone);
+        afterListChange('כל הכבוד! המשימה בוצעה 🎉');
+        return;
+      }
+      if (d.unDel) {
+        appData.undatedTasks = getUndatedTasks().filter((x) => x.id !== d.unDel);
+        afterListChange('המשימה נמחקה');
+      }
+    });
+
+    // תאריך אחר לחידוש — ברגע שבוחרים תאריך
+    document.getElementById('lists-body').addEventListener('change', (e) => {
+      if (e.target.dataset.ovDate && e.target.value) renewTask(e.target.dataset.ovDate, e.target.value);
+    });
+
+    // הוספת משימה ללא תאריך
+    document.getElementById('lists-body').addEventListener('submit', (e) => {
+      if (e.target.id !== 'undated-add-form') return;
+      e.preventDefault();
+      const title = document.getElementById('undated-title').value.trim();
+      if (!title) return;
+      const category = document.getElementById('undated-cat').value;
+      getUndatedTasks().push({
+        id: 'u-' + Date.now(), title, category, customCategory: '',
+        color: CATEGORIES_META[category]?.color || 'slate',
+        urgency: document.getElementById('undated-urg').value, notes: '', createdAt: Date.now()
+      });
+      afterListChange('נוסף לרשימה 📋');
+      const input = document.getElementById('undated-title');
+      if (input) input.focus();
+    });
+
+    listsModal.querySelectorAll('[data-lists-tab]').forEach((b) => b.addEventListener('click', () => {
+      listsView = b.dataset.listsTab;
+      schedulingId = null;
+      renderListsModal();
+    }));
+    document.getElementById('open-overdue-btn').addEventListener('click', () => openLists('overdue'));
+    document.getElementById('open-undated-btn').addEventListener('click', () => openLists('undated'));
+    document.getElementById('overdue-banner').addEventListener('click', () => openLists('overdue'));
+    document.getElementById('lists-close-btn').addEventListener('click', closeLists);
+    listsModal.addEventListener('click', (e) => { if (e.target === listsModal) closeLists(); });
+
+    // בודקים פעם בדקה (אם האתר נשאר פתוח ועבר יום — התזכורת תקפוץ)
+    setTimeout(remindOverdueOncePerDay, 3000);
+    setInterval(() => { remindOverdueOncePerDay(); updateListButtons(); }, 60000);
 
     // Backup / Import Modal Listeners
     const backupModal = document.getElementById('backup-modal');
