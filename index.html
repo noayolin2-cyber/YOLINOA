@@ -208,6 +208,12 @@
             <span id="routine-btn-text">משימות זמניות</span>
           </button>
 
+          <!-- הוספת משימה בדיבור -->
+          <button id="open-voice-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white/90 hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 transition">
+            <span>🎙️</span>
+            <span>משימה בקול</span>
+          </button>
+
           <!-- משימות שלא בוצעו (עבר להן התאריך) -->
           <button id="open-overdue-btn" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold bg-white/90 hover:bg-slate-50 active:scale-95 text-slate-700 border border-slate-200 transition">
             <span>👎</span>
@@ -318,6 +324,10 @@
     <i data-lucide="plus" class="w-5 h-5 stroke-[2.75]"></i>
     <span>משימה חדשה</span>
   </button>
+
+  <!-- כפתור מיקרופון צף בטלפון -->
+  <button id="mobile-fab-voice-btn" aria-label="הוספת משימה בקול"
+    class="sm:hidden fixed bottom-24 left-5 z-40 w-14 h-14 rounded-full text-2xl bg-white border border-purple-200 shadow-xl shadow-purple-200/60 active:scale-95 transition flex items-center justify-center">🎙️</button>
 
   <!-- Add / Edit Task Modal (Bottom-Sheet style on Mobile, Centered on Desktop) -->
   <div id="task-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40 backdrop-blur-xs">
@@ -560,6 +570,20 @@
           </label>
         </div>
 
+        <!-- הוספה ליומן בטלפון -->
+        <div class="rounded-2xl bg-sky-50/70 p-3.5 border border-sky-100">
+          <label class="flex items-center justify-between cursor-pointer gap-2">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-xl bg-white flex items-center justify-center shadow-2xs shrink-0">📅</div>
+              <div>
+                <div class="text-xs sm:text-sm font-bold text-slate-800">להוסיף ליומן בטלפון</div>
+                <div class="text-[11px] text-slate-500">היומן ישלח התראה גם כשהאפליקציה סגורה</div>
+              </div>
+            </div>
+            <input type="checkbox" id="task-calendar" class="w-5 h-5 accent-sky-600 rounded-lg cursor-pointer shrink-0" />
+          </label>
+        </div>
+
         <!-- Weekly Recurring Toggle -->
         <div class="rounded-2xl bg-gradient-to-l from-indigo-50/90 to-pink-50/90 p-3.5 border border-purple-100">
           <label class="flex items-center justify-between cursor-pointer gap-2">
@@ -723,6 +747,30 @@
         </button>
       </div>
       <div id="lists-body" class="mt-4"></div>
+    </div>
+  </div>
+
+  <!-- משימה בקול: שיחה קצרה שבה האפליקציה שואלת ואת עונה -->
+  <div id="voice-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/40">
+    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-t-2 sm:border-2 border-purple-100 modal-animate max-h-[94vh] flex flex-col">
+      <div class="w-10 h-1.5 rounded-full bg-slate-200 mx-auto mb-3 sm:hidden"></div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h2 class="text-lg font-extrabold text-slate-800">🎙️ משימה בקול</h2>
+        <button id="voice-close-btn" title="סגירה" class="p-2.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="voice-chat" class="mt-3 flex-1 overflow-y-auto flex flex-col gap-2 min-h-[180px] max-h-[48vh]"></div>
+      <div id="voice-actions" class="mt-3"></div>
+      <div class="mt-3 flex flex-col items-center gap-2">
+        <button type="button" id="voice-mic-btn" class="w-20 h-20 rounded-full text-3xl text-white bg-gradient-to-l from-pink-500 via-purple-500 to-indigo-500 shadow-lg shadow-purple-200 active:scale-95 transition">🎙️</button>
+        <div id="voice-state" class="text-xs font-bold text-slate-500">לחצי על המיקרופון ותגידי מה המשימה</div>
+      </div>
+      <form id="voice-text-form" class="mt-3 flex items-center gap-2">
+        <input type="text" id="voice-text" placeholder="או לכתוב כאן את התשובה..." class="flex-1 min-w-0 rounded-2xl border border-purple-200 px-3.5 py-2.5 text-base sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-300" />
+        <button type="submit" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-purple-800 bg-purple-100 hover:bg-purple-200">שליחה</button>
+        <button type="button" id="voice-skip-btn" class="px-3 py-2.5 rounded-2xl text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200">דלגי</button>
+      </form>
     </div>
   </div>
 
@@ -1056,8 +1104,10 @@
     }
 
     // Called after every change (add / edit / delete / complete)
+    let lastSaveAt = 0;   // מתי נשמר שינוי לאחרונה (כדי לדעת אם הטופס באמת נשמר)
     function saveData() {
       appData.updatedAt = Date.now();
+      lastSaveAt = Date.now();
       saveLocalCopy();
       if (IS_STANDALONE) return;   // שמירה במכשיר בלבד
       if (!cloudLoaded) {
@@ -1919,10 +1969,18 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    let pendingCalendarTask = null;
+    let submitAt = 0;
     function closeModal() {
       modal.classList.add('hidden');
       modal.classList.remove('flex');
       currentlyEditingTask = null;
+      // רק אם המשימה באמת נשמרה (ולא לחצו ביטול) — מציעים להוסיף ליומן
+      if (pendingCalendarTask && lastSaveAt >= submitAt) {
+        const t = pendingCalendarTask;
+        setTimeout(() => offerCalendar(t), 250);
+      }
+      pendingCalendarTask = null;
     }
 
     function toggleTaskCompletion(task) {
@@ -1971,6 +2029,12 @@
       const isDeadline = document.getElementById('task-deadline').checked;
       const reminderMinutes = document.getElementById('task-reminder').value;
       const notes = document.getElementById('task-notes').value.trim();
+
+      // סימנה "להוסיף ליומן"? זוכרים את הפרטים, וההצעה תיפתח אחרי שהמשימה נשמרת
+      pendingCalendarTask = document.getElementById('task-calendar').checked
+        ? { title, dateKey: targetDateKey, startTime, endTime, notes, reminderMinutes, recurring: isRecurring, dayOfWeek }
+        : null;
+      submitAt = Date.now();
 
       if (!currentlyEditingTask) {
         if (isRecurring) {
@@ -3507,6 +3571,734 @@
     // בודקים פעם בדקה (אם האתר נשאר פתוח ועבר יום — התזכורת תקפוץ)
     setTimeout(remindOverdueOncePerDay, 3000);
     setInterval(() => { remindOverdueOncePerDay(); updateListButtons(); }, 60000);
+
+    /**
+     * ============================================================================
+     * 12. הוספה ליומן בטלפון
+     * אתר לא יכול לשלוח התראות כשהוא סגור — אבל היומן יכול.
+     * לכן כל משימה אפשר להכניס ליומן, והיומן יתריע בזמן.
+     * שתי דרכים: קישור ל-Google Calendar (נפתח עם האירוע מוכן לשמירה),
+     * או קובץ יומן ‎.ics (נפתח ביומן של סמסונג / כל יומן, כולל התזכורת).
+     * ============================================================================
+     */
+    const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+    // המופע הקרוב של משימה קבועה (יום בשבוע) — מהיום והלאה
+    function nextDateForDay(dayOfWeek) {
+      const t = new Date();
+      const add = (Number(dayOfWeek) - t.getDay() + 7) % 7;
+      return formatDateKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + add));
+    }
+
+    function addMinutesToTime(hhmm, minutes) {
+      const [h, m] = (hhmm || '09:00').split(':').map(Number);
+      const total = h * 60 + m + minutes;
+      return `${String(Math.floor(total / 60) % 24).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+    }
+
+    // מכינים את פרטי האירוע מכל סוג משימה
+    function calendarEventFrom(task) {
+      const dateKey = task.recurring ? nextDateForDay(task.dayOfWeek) : task.dateKey;
+      const start = task.startTime || '09:00';
+      let end = task.endTime || addMinutesToTime(start, 60);
+      if (end <= start) end = addMinutesToTime(start, 60);
+      return {
+        title: task.title,
+        dateKey,
+        start,
+        end,
+        notes: task.notes || '',
+        reminder: task.reminderMinutes && task.reminderMinutes !== 'none' ? Number(task.reminderMinutes) : null,
+        weeklyDay: task.recurring ? DAY_CODES[Number(task.dayOfWeek)] : null
+      };
+    }
+
+    function stamp(dateKey, hhmm) {
+      return dateKey.replace(/-/g, '') + 'T' + hhmm.replace(':', '') + '00';
+    }
+
+    function googleCalendarUrl(ev) {
+      const params = new URLSearchParams({
+        action: 'TEMPLATE',
+        text: ev.title,
+        dates: `${stamp(ev.dateKey, ev.start)}/${stamp(ev.dateKey, ev.end)}`,
+        details: ev.notes + (ev.notes ? '\n' : '') + 'נוסף מהלו״ז של Yolinoa',
+        ctz: 'Asia/Jerusalem'
+      });
+      if (ev.weeklyDay) params.set('recur', `RRULE:FREQ=WEEKLY;BYDAY=${ev.weeklyDay}`);
+      return 'https://calendar.google.com/calendar/render?' + params.toString();
+    }
+
+    // קובץ יומן (פורמט iCalendar) — כולל תזכורת לפני האירוע
+    function icsText(ev) {
+      const esc = (t) => String(t).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/[,;]/g, (c) => '\\' + c);
+      const lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Yolinoa//HE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:${Date.now()}-${Math.random().toString(36).slice(2)}@yolinoa`,
+        `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+        `DTSTART;TZID=Asia/Jerusalem:${stamp(ev.dateKey, ev.start)}`,
+        `DTEND;TZID=Asia/Jerusalem:${stamp(ev.dateKey, ev.end)}`,
+        `SUMMARY:${esc(ev.title)}`
+      ];
+      if (ev.notes) lines.push(`DESCRIPTION:${esc(ev.notes)}`);
+      if (ev.weeklyDay) lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${ev.weeklyDay}`);
+      if (ev.reminder !== null) {
+        lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(ev.title)}`, `TRIGGER:-PT${ev.reminder}M`, 'END:VALARM');
+      }
+      lines.push('END:VEVENT', 'END:VCALENDAR');
+      return lines.join('\r\n');
+    }
+
+    function downloadIcs(ev) {
+      const blob = new Blob([icsText(ev)], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${ev.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 40) || 'משימה'}.ics`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    // חלון בחירה: איך להכניס ליומן (נפתח אחרי שמירה עם "להוסיף ליומן")
+    function offerCalendar(task) {
+      if (!task || !task.title) return;
+      const ev = calendarEventFrom(task);
+      const buttons = [
+        {
+          text: '📅 Google Calendar',
+          className: 'bg-sky-500 hover:bg-sky-600 text-white font-bold',
+          onClick: () => { window.open(googleCalendarUrl(ev), '_blank'); }
+        }
+      ];
+      // באתר ב-GitHub אפשר גם להוריד קובץ יומן (בתוך claude.ai הורדות חסומות)
+      if (IS_STANDALONE) {
+        buttons.push({
+          text: '🗓️ קובץ ליומן של הטלפון (כולל תזכורת)',
+          className: 'bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold',
+          onClick: () => { downloadIcs(ev); showToast('פתחי את הקובץ שירד — הוא ייפתח ביומן'); }
+        });
+      }
+      buttons.push({ text: 'לא עכשיו', className: 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold', onClick: () => {} });
+      const [y, m, d] = ev.dateKey.split('-');
+      showCustomDialog({
+        title: 'הוספה ליומן',
+        message: `״${task.title}״ — ${d}/${m} ${ev.start}–${ev.end}${ev.weeklyDay ? ' (כל שבוע)' : ''}. באיזה יומן?`,
+        buttons
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 13. משימה בקול
+     * מדברים עם האפליקציה במקום להקליד: היא שואלת, את עונה, והיא מבינה עברית.
+     * אפשר להגיד הכל במשפט אחד ("פגישה עם נועה מחר בשלוש לשעה"),
+     * והיא תשאל רק על מה שחסר. בסוף — סיכום, אישור, ושמירה כאילו הקלדת.
+     * ============================================================================
+     */
+    const voiceModal = document.getElementById('voice-modal');
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognizer = null;
+    let micAllowed = Boolean(SpeechRec);   // אם המיקרופון נחסם — עוברים להקלדה
+    let voiceDraft = null;                 // המשימה שנבנית בשיחה
+    let voiceStep = null;                  // השאלה שמחכה לתשובה
+    let voiceRetries = 0;
+    let listening = false;
+    let voiceToken = 0;                    // מונע תשובות "ישנות" אחרי שסוגרים את החלון
+
+    // ---------- מספרים בעברית ----------
+    const HE_NUM = {
+      'אחת עשרה': 11, 'אחד עשר': 11, 'שתים עשרה': 12, 'שתיים עשרה': 12, 'שנים עשר': 12,
+      'אחת': 1, 'אחד': 1, 'שתיים': 2, 'שתים': 2, 'שניים': 2, 'שלוש': 3, 'שלושה': 3, 'ארבע': 4, 'ארבעה': 4,
+      'חמש': 5, 'חמישה': 5, 'שש': 6, 'שישה': 6, 'שבע': 7, 'שבעה': 7, 'שמונה': 8,
+      'תשע': 9, 'תשעה': 9, 'עשר': 10, 'עשרה': 10, 'עשרים': 20, 'שלושים': 30, 'ארבעים': 40, 'חמישים': 50
+    };
+    const NUM_WORDS = Object.keys(HE_NUM).sort((a, b) => b.length - a.length).join('|');
+    function numFrom(word) {
+      if (word === undefined || word === null) return null;
+      if (/^\d+$/.test(word)) return Number(word);
+      return HE_NUM[word] !== undefined ? HE_NUM[word] : null;
+    }
+    function norm(text) {
+      return ' ' + String(text || '').replace(/[״"׳'!?,]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    }
+
+    // ---------- תאריך ----------
+    const MONTHS_RE = 'ינואר|פברואר|מרץ|מרס|אפריל|מאי|יוני|יולי|אוגוסט|ספטמבר|אוקטובר|נובמבר|דצמבר';
+    const MONTH_INDEX = { 'ינואר': 0, 'פברואר': 1, 'מרץ': 2, 'מרס': 2, 'אפריל': 3, 'מאי': 4, 'יוני': 5, 'יולי': 6, 'אוגוסט': 7, 'ספטמבר': 8, 'אוקטובר': 9, 'נובמבר': 10, 'דצמבר': 11 };
+    const DAY_NAMES = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
+
+    function plusDays(n) {
+      const t = new Date();
+      return formatDateKey(new Date(t.getFullYear(), t.getMonth(), t.getDate() + n));
+    }
+    function futureDate(month, day) {   // תאריך בלי שנה: השנה, ואם כבר עבר — בשנה הבאה
+      const t = new Date();
+      let d = new Date(t.getFullYear(), month, day);
+      if (formatDateKey(d) < formatDateKey(t)) d = new Date(t.getFullYear() + 1, month, day);
+      return formatDateKey(d);
+    }
+
+    // מחזיר { dateKey } או { undated: true } או null, ואת הטקסט שזוהה (כדי להוריד אותו מהשם)
+    function parseDate(text) {
+      const t = norm(text);
+      let m;
+      if ((m = t.match(/ (בלי|ללא|אין) תאריך | מתישהו | לא יודעת /))) return { undated: true, matched: m[0] };
+      if ((m = t.match(/ [בל]?מחרתיים /))) return { dateKey: plusDays(2), matched: m[0] };
+      if ((m = t.match(/ [בל]?מחר( בבוקר| בערב| בצהריים)? /))) return { dateKey: plusDays(1), matched: m[0].replace(/ (בבוקר|בערב|בצהריים)/, '') };
+      if ((m = t.match(/ (ה|ל|ב)?היום | הערב /))) return { dateKey: plusDays(0), matched: m[0].includes('הערב') ? ' ' : m[0] };
+      if ((m = t.match(new RegExp(` בעוד (\\d+|${NUM_WORDS}) ימים `)))) return { dateKey: plusDays(numFrom(m[1]) || 0), matched: m[0] };
+      if ((m = t.match(/ בעוד שבוע /))) return { dateKey: plusDays(7), matched: m[0] };
+      if ((m = t.match(/ [בל]?(?:יום )(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)( הבא)? /)) || (m = t.match(/ [בל]?(שבת)( הבאה)? /))) {
+        const target = DAY_NAMES[m[1]];
+        let add = (target - new Date().getDay() + 7) % 7;
+        if (m[2] && add === 0) add = 7;
+        return { dateKey: plusDays(add), matched: m[0] };
+      }
+      if ((m = t.match(new RegExp(` [בל]?-?(\\d{1,2}) ?(?:ב|ל|של)?-?(${MONTHS_RE}) `)))) {
+        return { dateKey: futureDate(MONTH_INDEX[m[2]], Number(m[1])), matched: m[0] };
+      }
+      if ((m = t.match(/ [בל]?-?(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))? /))) {
+        const day = Number(m[1]), month = Number(m[2]) - 1;
+        if (m[3]) {
+          const y = Number(m[3].length === 2 ? '20' + m[3] : m[3]);
+          return { dateKey: formatDateKey(new Date(y, month, day)), matched: m[0] };
+        }
+        return { dateKey: futureDate(month, day), matched: m[0] };
+      }
+      return null;
+    }
+
+    // ---------- שעה ----------
+    // strict=true במשפט הראשון: רק שעה עם "ב..." / "בשעה" / 15:30, כדי לא לבלבל עם משך זמן
+    function parseTime(text, strict) {
+      const t = norm(text);
+      let m, h = null, min = 0, matched = '';
+      if ((m = t.match(/ (?:בשעה |ב-?|ל-?)?(\d{1,2}):(\d{2}) /))) { h = Number(m[1]); min = Number(m[2]); matched = m[0]; }
+      else if ((m = t.match(new RegExp(` [בל]?רבע ל-?(\\d{1,2}|${NUM_WORDS}) `)))) { h = numFrom(m[1]) - 1; min = 45; matched = m[0]; }
+      else if ((m = t.match(/ (?:ב|ל)?צהריים /)) && !t.match(/אחר הצהריים|אחה צ/) && strict === false) { h = 12; matched = m[0]; }
+      else if ((m = t.match(/ (עכשיו|כרגע) /))) {
+        const n = new Date(); h = n.getHours(); min = Math.ceil(n.getMinutes() / 5) * 5;
+        if (min === 60) { h++; min = 0; } matched = m[0];
+      } else {
+        const prefix = strict ? '(?:בשעה |ב-?|ל-?)' : '(?:בשעה |ב-?|ל-?)?';
+        const re = new RegExp(` ${prefix}(\\d{1,2}|${NUM_WORDS})( וחצי| ורבע| ועשרים| ועשרה| וחמישה| וארבעים| ו-?(\\d{1,2}) דקות)?(?! שעות| דקות| ימים| שעה)( |$)`);
+        if ((m = t.match(re))) {
+          h = numFrom(m[1]);
+          const extra = { ' וחצי': 30, ' ורבע': 15, ' ועשרים': 20, ' ועשרה': 10, ' וחמישה': 5, ' וארבעים': 40 }[m[2]];
+          if (extra !== undefined) min = extra; else if (m[3]) min = Number(m[3]);
+          matched = m[0];
+        }
+      }
+      if (h === null || h > 23 || min > 59) return null;
+      // חלק היום: בבוקר / בצהריים / אחר הצהריים / בערב / בלילה
+      const part = t.match(/ (בבוקר|בצהריים|אחר הצהריים|אחה צ|בערב|בלילה) /);
+      const parts = [matched];
+      if (part) {
+        parts.push(part[0]);
+        if (part[1] === 'בבוקר') { if (h === 12) h = 0; }
+        else if (part[1] === 'בצהריים') { if (h < 6) h += 12; }
+        else if (h < 12) h += 12;
+      } else if (h >= 1 && h <= 7) {
+        h += 12;   // "בשלוש" בלי חלק יום = 15:00 (סביר יותר מ-3 לפנות בוקר)
+      }
+      return { time: `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`, matched, parts };
+    }
+
+    // ---------- משך ----------
+    function parseDuration(text, startTime) {
+      const t = norm(text);
+      let m;
+      const table = [[/ שעתיים וחצי /, 150], [/ שעה וחצי /, 90], [/ שעתיים /, 120], [/ חצי שעה /, 30], [/ רבע שעה /, 15], [/ שלושת רבעי שעה /, 45]];
+      for (const [re, mins] of table) if ((m = t.match(re))) return { minutes: mins, matched: m[0] };
+      if ((m = t.match(new RegExp(` (\\d+|${NUM_WORDS}) שעות( וחצי)? `)))) return { minutes: numFrom(m[1]) * 60 + (m[2] ? 30 : 0), matched: m[0] };
+      if ((m = t.match(new RegExp(` (\\d+|${NUM_WORDS}) דקות `)))) return { minutes: numFrom(m[1]), matched: m[0] };
+      if ((m = t.match(/ (?:למשך |ל)?שעה /))) return { minutes: 60, matched: m[0] };
+      // "עד ארבע" — שעת סיום
+      if ((m = t.match(/ עד (.+) /)) && startTime) {
+        const end = parseTime(m[1], false);
+        if (end) {
+          let endT = end.time;
+          if (endT <= startTime && Number(endT.slice(0, 2)) < 12) endT = `${String(Number(endT.slice(0, 2)) + 12).padStart(2, '0')}${endT.slice(2)}`;
+          if (endT > startTime) return { endTime: endT, matched: m[0] };
+        }
+      }
+      return null;
+    }
+
+    // ---------- קטגוריה, דחיפות, תזכורת, כן/לא ----------
+    function parseCategory(text, strict) {
+      const t = norm(text);
+      if (/ (גבריאל) /.test(t)) return 'gabriel';
+      if (/ (ל|ש|את |עם )?בל /.test(t) || / של בל /.test(t)) return 'belle';
+      if (/לימוד|קורס|שיעור|מבחן|הגשה|להגיש|תרגיל|הרצאה|פרויקט|מטלה|מכללה|סמינר|לימודים/.test(t)) return 'study';
+      if (/חופשה|טיול|נופש/.test(t)) return 'vacation';
+      if (/פנאי|כדורסל|ספורט|חברים|חברה|סרט|יוגה|פילאטיס|כושר|כיף|מסיבה|הופעה/.test(t)) return 'leisure';
+      if (/עבודה|משמרת|לקוח|ישיבה|פגישת עבודה|בוס/.test(t)) return 'work';
+      if (!strict && /אחר/.test(t)) return 'other';
+      return null;
+    }
+    function parseUrgency(text) {
+      const t = norm(text);
+      if (/דחוף וחשוב|חשוב ודחוף|הכי דחוף/.test(t)) return 'urgent_important';
+      if (/לא דחוף|רגיל|שוטף|לא חשוב/.test(t)) return 'normal';
+      if (/דחוף/.test(t)) return 'urgent';
+      if (/חשוב/.test(t)) return 'important';
+      return null;
+    }
+    function parseReminder(text) {
+      const t = norm(text);
+      if (/ (בלי|לא|אין|ללא) /.test(t) || / לא /.test(t)) return 'none';
+      if (/בזמן|כשמתחיל|כשזה מתחיל/.test(t)) return '0';
+      if (/ (5|חמש) דקות /.test(t)) return '5';
+      if (/רבע שעה| 15 /.test(t)) return '15';
+      if (/חצי שעה| 30 /.test(t)) return '30';
+      if (/ שעה /.test(t) || / 60 /.test(t)) return '60';
+      if (/ (כן|בטח|יאללה|אוקיי|אוקי|בסדר|סבבה) /.test(t)) return '15';
+      return null;
+    }
+    function parseYesNo(text) {
+      const t = norm(text);
+      if (/ (לא|ביטול|בטלי|אל |עזבי|בלי) /.test(t)) return false;
+      if (/ (כן|בטח|יאללה|אוקיי|אוקי|נכון|שמרי|תשמרי|בסדר|סבבה|יופי|מעולה|תוסיפי|תכניסי) /.test(t)) return true;
+      return null;
+    }
+
+    // מוציאים מהמשפט הראשון את מה שזוהה, ומה שנשאר הוא שם המשימה
+    function cleanTitle(text, pieces) {
+      let t = norm(text);
+      pieces.flat().filter(Boolean).forEach((p) => { t = t.replace(p, ' ').replace(/\s+/g, ' '); t = ' ' + t.trim() + ' '; });
+      t = t.replace(/ (כל שבוע|כל יום|קבוע|באופן קבוע) /g, ' ');
+      for (let i = 0; i < 3; i++) {
+        t = t.replace(/^ (תוסיפי|תרשמי|תכניסי|תזכירי לי|להוסיף|לרשום|משימה חדשה|משימה|יש לי|אני צריכה|צריך|צריכה|את)( ל)? /, ' ');
+      }
+      t = t
+        .replace(/ (למשך|ב|ל|ו|של|עם|ביום|בשעה)\s*$/, ' ')
+        .replace(/\s+/g, ' ').trim();
+      return t;
+    }
+
+    // ---------- דיבור והקשבה ----------
+    function setVoiceState(text) {
+      document.getElementById('voice-state').textContent = text;
+    }
+
+    function addBubble(who, text) {
+      const chat = document.getElementById('voice-chat');
+      const b = document.createElement('div');
+      b.className = who === 'app'
+        ? 'self-start max-w-[85%] rounded-2xl rounded-tr-md bg-purple-50 border border-purple-100 px-3.5 py-2 text-sm text-slate-800'
+        : 'self-end max-w-[85%] rounded-2xl rounded-tl-md bg-slate-800 px-3.5 py-2 text-sm text-white';
+      b.textContent = text;
+      chat.appendChild(b);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    // האפליקציה מדברת, ואחרי שהיא מסיימת — מתחילה להקשיב
+    function appSays(text, thenListen = true) {
+      addBubble('app', text);
+      const token = voiceToken;
+      let finished = false;
+      const done = () => {
+        if (finished || token !== voiceToken) return;
+        finished = true;
+        if (thenListen) startListening();
+      };
+      // אם אירוע הסיום לא מגיע (קורה באנדרואיד) — בודקים מדי פעם אם הקול סיים
+      const started = Date.now();
+      const fallback = () => {
+        if (finished || token !== voiceToken) return;
+        let speaking = false;
+        try { speaking = 'speechSynthesis' in window && speechSynthesis.speaking; } catch (e) {}
+        if (speaking && Date.now() - started < 20000) setTimeout(fallback, 300); else done();
+      };
+      setTimeout(fallback, 1200 + text.length * 60);
+      try {
+        if ('speechSynthesis' in window) {
+          findHebrewVoice();
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'he-IL';
+          if (hebrewVoice) u.voice = hebrewVoice;
+          u.onend = done;
+          u.onerror = done;
+          speechSynthesis.cancel();
+          speechSynthesis.speak(u);
+          return;
+        }
+        if (ttsApi) { ttsApi.speak(text, { language: 'he' }).then(done, done); return; }
+      } catch (e) {}
+      done();
+    }
+
+    function startListening() {
+      if (!micAllowed || !voiceStep) { setVoiceState('אפשר לכתוב את התשובה למטה'); return; }
+      stopListening();
+      try {
+        recognizer = new SpeechRec();
+        recognizer.lang = 'he-IL';
+        recognizer.interimResults = true;
+        recognizer.continuous = false;
+        recognizer.maxAlternatives = 1;
+        const token = voiceToken;
+        let finalText = '';
+        recognizer.onresult = (e) => {
+          let interim = '';
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            if (e.results[i].isFinal) finalText += e.results[i][0].transcript;
+            else interim += e.results[i][0].transcript;
+          }
+          setVoiceState(interim ? `🎧 ${interim}` : '🎧 מקשיבה...');
+        };
+        recognizer.onerror = (e) => {
+          if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+            micAllowed = false;
+            setVoiceState('המיקרופון חסום — אפשר לכתוב את התשובה למטה');
+          } else if (e.error === 'no-speech') {
+            setVoiceState('לא שמעתי. לחצי על המיקרופון ונסי שוב');
+          }
+        };
+        recognizer.onend = () => {
+          listening = false;
+          document.getElementById('voice-mic-btn').classList.remove('animate-pulse');
+          if (token !== voiceToken) return;
+          if (finalText.trim()) handleAnswer(finalText.trim());
+          else if (micAllowed && document.getElementById('voice-state').textContent.startsWith('🎧')) setVoiceState('לחצי על המיקרופון כדי לענות');
+        };
+        recognizer.start();
+        listening = true;
+        document.getElementById('voice-mic-btn').classList.add('animate-pulse');
+        setVoiceState('🎧 מקשיבה...');
+      } catch (e) {
+        setVoiceState('לחצי על המיקרופון כדי לענות');
+      }
+    }
+    function stopListening() {
+      try { if (recognizer) { recognizer.onend = null; recognizer.abort(); } } catch (e) {}
+      recognizer = null;
+      listening = false;
+      const btn = document.getElementById('voice-mic-btn');
+      if (btn) btn.classList.remove('animate-pulse');
+    }
+
+    // ---------- מהלך השיחה ----------
+    const QUESTIONS = {
+      first: 'איזו משימה להוסיף? אפשר להגיד הכל במשפט אחד, למשל: פגישה עם נועה מחר בשלוש לשעה.',
+      title: 'איך לקרוא למשימה?',
+      date: 'לאיזה יום? היום, מחר, יום בשבוע, תאריך, או בלי תאריך.',
+      time: 'באיזו שעה?',
+      duration: 'כמה זמן זה ייקח? או עד איזו שעה?',
+      category: 'לאיזו קטגוריה? עבודה, לימודים, גבריאל, בל, פנאי, חופשה, או אחר.',
+      urgency: 'כמה זה דחוף? דחוף וחשוב, דחוף, חשוב, או רגיל.',
+      reminder: 'להזכיר לך לפני? למשל רבע שעה לפני, או בלי תזכורת.',
+      calendar: 'להוסיף גם ליומן בטלפון? ככה תקבלי התראה גם כשהאפליקציה סגורה.'
+    };
+
+    function nextMissingStep() {
+      const d = voiceDraft;
+      if (!d.title) return 'title';
+      if (!d.dateKey && !d.undated) return 'date';
+      if (!d.undated && !d.startTime) return 'time';
+      if (!d.undated && !d.endTime) return 'duration';
+      if (!d.category) return 'category';
+      if (!d.urgency) return 'urgency';
+      if (!d.undated && d.reminderMinutes === undefined) return 'reminder';
+      if (!d.undated && d.calendar === undefined) return 'calendar';
+      return 'confirm';
+    }
+
+    function ask(step) {
+      voiceStep = step;
+      voiceRetries = 0;
+      document.getElementById('voice-actions').innerHTML = '';
+      if (step === 'confirm') { askConfirm(); return; }
+      appSays(QUESTIONS[step]);
+    }
+
+    function summaryText() {
+      const d = voiceDraft;
+      const cat = CATEGORIES_META[d.category] || CATEGORIES_META.other;
+      const urg = URGENCY_META[d.urgency] || URGENCY_META.normal;
+      let when = 'בלי תאריך';
+      if (!d.undated) {
+        const [y, m, dd] = d.dateKey.split('-').map(Number);
+        const dObj = new Date(y, m - 1, dd);
+        when = `${d.recurring ? 'כל ' : ''}${DAYS_HEBREW[dObj.getDay()].name} ${d.recurring ? '' : formatDisplayDate(dObj) + ' '}מ-${d.startTime} עד ${d.endTime}`;
+      }
+      const rem = d.undated || d.reminderMinutes === 'none' ? '' : `, תזכורת ${({ '0': 'בזמן המשימה', '5': '5 דקות לפני', '15': 'רבע שעה לפני', '30': 'חצי שעה לפני', '60': 'שעה לפני' })[d.reminderMinutes] || ''}`;
+      return `${d.title} — ${when}. ${cat.label}, ${urg.label}${rem}${d.calendar ? ', ונכניס ליומן' : ''}.`;
+    }
+
+    function askConfirm() {
+      voiceStep = 'confirm';
+      appSays(`לסיכום: ${summaryText()} לשמור?`);
+      document.getElementById('voice-actions').innerHTML = `
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" data-voice-act="save" class="px-5 py-2.5 rounded-2xl text-sm font-extrabold text-white bg-gradient-to-l from-pink-500 via-purple-500 to-indigo-500">✓ שמירה</button>
+          <button type="button" data-voice-act="form" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">✏️ תיקון בטופס</button>
+          <button type="button" data-voice-act="restart" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">מההתחלה</button>
+        </div>`;
+    }
+
+    function retryOrDefault(defaultApply, defaultText) {
+      voiceRetries++;
+      if (voiceRetries >= 2) {
+        defaultApply();
+        addBubble('app', `לא הצלחתי להבין, אז שמתי ${defaultText}. אפשר לתקן בסוף.`);
+        ask(nextMissingStep());
+      } else {
+        appSays('לא הבנתי, אפשר להגיד שוב?');
+      }
+    }
+
+    // תשובה (מדיבור או מהקלדה) לשאלה הנוכחית
+    function handleAnswer(text) {
+      addBubble('me', text);
+      const d = voiceDraft;
+      const step = voiceStep;
+
+      if (step === 'first') {
+        if (/כל שבוע|קבוע|באופן קבוע/.test(text)) d.recurring = true;
+        if (/הגשה|הגשת|להגיש|דדליין/.test(text)) d.isDeadline = true;
+        const dt = parseDate(text);
+        if (dt) { if (dt.undated) d.undated = true; else d.dateKey = dt.dateKey; }
+        const noDate = dt ? norm(text).replace(dt.matched, ' ') : text;
+        const tm = parseTime(noDate, true);
+        if (tm) d.startTime = tm.time;
+        const du = parseDuration(tm ? norm(noDate).replace(tm.matched, ' ') : noDate, d.startTime);
+        if (du && d.startTime) d.endTime = du.endTime || addMinutesToTime(d.startTime, du.minutes);
+        const cat = parseCategory(text, true);
+        if (cat) d.category = cat;
+        const urg = parseUrgency(text);
+        if (urg) d.urgency = urg;
+        d.title = cleanTitle(text, [dt && dt.matched, tm && tm.parts, du && du.matched,
+          / (דחוף וחשוב|דחוף|חשוב) /.test(norm(text)) ? (norm(text).match(/ (דחוף וחשוב|דחוף|חשוב) /) || [])[0] : null]);
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'title') {
+        d.title = text.trim();
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'date') {
+        const dt = parseDate(text);
+        if (!dt) { retryOrDefault(() => { d.dateKey = plusDays(0); }, 'היום'); return; }
+        if (dt.undated) d.undated = true; else d.dateKey = dt.dateKey;
+        const tm = parseTime(norm(text).replace(dt.matched || '\u0000', ' '), true);   // אולי אמרה גם שעה ("מחר בעשר")
+        if (tm && !d.startTime) d.startTime = tm.time;
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'time') {
+        const tm = parseTime(text, false);
+        if (!tm) { retryOrDefault(() => { d.startTime = '09:00'; }, 'שעה 9:00'); return; }
+        d.startTime = tm.time;
+        const du = parseDuration(text.replace(tm.matched.trim(), ' '), d.startTime);
+        if (du) d.endTime = du.endTime || addMinutesToTime(d.startTime, du.minutes);
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'duration') {
+        let du = parseDuration(text, d.startTime);
+        const n = numFrom(text.trim());
+        if (!du && n) du = { minutes: n <= 4 ? n * 60 : n };   // "2" = שעתיים, "45" = 45 דקות
+        if (!du) { retryOrDefault(() => { d.endTime = addMinutesToTime(d.startTime, 60); }, 'שעה אחת'); return; }
+        d.endTime = du.endTime || addMinutesToTime(d.startTime, du.minutes);
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'category') {
+        const t = norm(text);
+        let cat = null;
+        Object.entries(CATEGORIES_META).forEach(([k, m]) => { if (t.includes(' ' + m.label + ' ') || t.includes(m.label)) cat = cat || k; });
+        cat = cat || parseCategory(text, false);
+        if (!cat) {
+          // לא אחת מהקטגוריות — נשמר כ"אחר" עם השם שאמרה
+          d.category = 'other';
+          d.customCategory = text.trim().slice(0, 30);
+        } else {
+          d.category = cat;
+        }
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'urgency') {
+        const u = parseUrgency(text);
+        if (!u) { retryOrDefault(() => { d.urgency = 'normal'; }, 'רגיל'); return; }
+        d.urgency = u;
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'reminder') {
+        const r = parseReminder(text);
+        if (r === null) { retryOrDefault(() => { d.reminderMinutes = '15'; }, 'תזכורת רבע שעה לפני'); return; }
+        d.reminderMinutes = r;
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'calendar') {
+        const yn = parseYesNo(text);
+        if (yn === null) { retryOrDefault(() => { d.calendar = false; }, 'בלי יומן'); return; }
+        d.calendar = yn;
+        ask(nextMissingStep());
+        return;
+      }
+      if (step === 'confirm') {
+        const yn = parseYesNo(text);
+        if (yn === true) saveVoiceTask();
+        else if (yn === false) appSays('בסדר. אפשר ללחוץ על תיקון בטופס, או להתחיל מההתחלה.', false);
+        else appSays('להגיד כן כדי לשמור, או ללחוץ על תיקון בטופס.');
+      }
+    }
+
+    // "דלגי": ממלאים ערך ברירת מחדל ועוברים לשאלה הבאה
+    function skipStep() {
+      const d = voiceDraft;
+      if (!d || !voiceStep) return;
+      stopListening();
+      const defaults = {
+        first: () => {}, title: () => { d.title = 'משימה חדשה'; },
+        date: () => { d.dateKey = plusDays(0); }, time: () => { d.startTime = '09:00'; },
+        duration: () => { d.endTime = addMinutesToTime(d.startTime || '09:00', 60); },
+        category: () => { d.category = 'other'; }, urgency: () => { d.urgency = 'normal'; },
+        reminder: () => { d.reminderMinutes = '15'; }, calendar: () => { d.calendar = false; }
+      };
+      if (voiceStep === 'confirm') return;
+      (defaults[voiceStep] || (() => {}))();
+      addBubble('me', 'דלגי');
+      ask(voiceStep === 'first' ? 'title' : nextMissingStep());
+    }
+
+    // שמירה — בדיוק כמו שהטופס שומר
+    function saveVoiceTask() {
+      const d = voiceDraft;
+      stopListening();
+      const color = CATEGORIES_META[d.category]?.color || 'slate';
+      const base = {
+        title: d.title, urgency: d.urgency || 'normal', category: d.category || 'other',
+        customCategory: d.category === 'other' ? (d.customCategory || '') : '', color,
+        notes: '', isDeadline: Boolean(d.isDeadline)
+      };
+      let calTask = null;
+      if (d.undated) {
+        getUndatedTasks().push({ id: 'u-' + Date.now(), ...base, createdAt: Date.now() });
+        afterVoiceSave('נוסף לרשימת ״ללא תאריך״ 📋');
+      } else {
+        const [y, m, dd] = d.dateKey.split('-').map(Number);
+        const dayOfWeek = new Date(y, m - 1, dd).getDay();
+        const timing = { startTime: d.startTime, endTime: d.endTime, reminderMinutes: d.reminderMinutes || '15' };
+        if (d.recurring) {
+          appData.recurringSeries.push({ seriesId: 'rec-' + Date.now(), dayOfWeek, ...base, ...timing, exceptions: {}, overrides: {} });
+        } else {
+          appData.singleTasks.push({ id: 't-' + Date.now(), dateKey: d.dateKey, ...base, ...timing, completed: false });
+        }
+        currentWeekOffset = calculateWeekOffsetForDateKey(d.dateKey);
+        calTask = d.calendar ? { ...base, ...timing, dateKey: d.dateKey, recurring: Boolean(d.recurring), dayOfWeek } : null;
+        afterVoiceSave('המשימה נשמרה ✨');
+      }
+      if (calTask) {
+        // הוספה ליומן חייבת לחיצה (הדפדפן לא פותח קישורים לבד), לכן כפתורים
+        document.getElementById('voice-actions').innerHTML = `
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button type="button" data-voice-act="gcal" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-white bg-sky-500 hover:bg-sky-600">📅 Google Calendar</button>
+            ${IS_STANDALONE ? '<button type="button" data-voice-act="ics" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-sky-900 bg-sky-100 hover:bg-sky-200">🗓️ קובץ ליומן (כולל תזכורת)</button>' : ''}
+            <button type="button" data-voice-act="another" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">+ עוד משימה</button>
+          </div>`;
+        voiceDraft.calEvent = calendarEventFrom(calTask);
+        appSays('נשמר! לחצי על הכפתור כדי להכניס ליומן.', false);
+      } else {
+        document.getElementById('voice-actions').innerHTML = `
+          <div class="flex justify-center"><button type="button" data-voice-act="another" class="px-4 py-2.5 rounded-2xl text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200">+ עוד משימה</button></div>`;
+        appSays('נשמר! רוצה להוסיף עוד משימה?', false);
+      }
+      voiceStep = null;
+    }
+    function afterVoiceSave(msg) {
+      saveData();
+      renderWeek();
+      showToast(msg);
+    }
+
+    // פותחים את הטופס הרגיל עם כל מה שנאמר, לתיקון ידני
+    function openDraftInForm() {
+      const d = voiceDraft;
+      closeVoice();
+      const dayIdx = d.dateKey ? new Date(...d.dateKey.split('-').map((v, i) => Number(v) - (i === 1 ? 1 : 0))).getDay() : new Date().getDay();
+      openAddModal(dayIdx);
+      document.getElementById('task-title').value = d.title || '';
+      if (d.dateKey) { setDateSelectionMode('exact'); document.getElementById('task-exact-date').value = d.dateKey; }
+      if (d.startTime) document.getElementById('task-start-time').value = d.startTime;
+      if (d.endTime) document.getElementById('task-end-time').value = d.endTime;
+      if (d.reminderMinutes) document.getElementById('task-reminder').value = d.reminderMinutes;
+      document.getElementById('task-recurring').checked = Boolean(d.recurring);
+      document.getElementById('task-deadline').checked = Boolean(d.isDeadline);
+      document.getElementById('task-calendar').checked = Boolean(d.calendar);
+      const u = form.querySelector(`input[name="urgency"][value="${d.urgency || 'normal'}"]`); if (u) u.checked = true;
+      const c = form.querySelector(`input[name="category"][value="${d.category || 'work'}"]`); if (c) c.checked = true;
+      document.getElementById('task-custom-category').value = d.customCategory || '';
+      updateCustomCategoryVisibility();
+    }
+
+    function startVoiceConversation() {
+      voiceToken++;
+      voiceDraft = {};
+      document.getElementById('voice-chat').innerHTML = '';
+      document.getElementById('voice-actions').innerHTML = '';
+      ask('first');
+    }
+
+    function openVoice() {
+      voiceModal.classList.remove('hidden');
+      voiceModal.classList.add('flex');
+      if (window.lucide) lucide.createIcons();
+      if (!SpeechRec) setVoiceState('הדפדפן הזה לא תומך בזיהוי דיבור — אפשר לכתוב את התשובות');
+      startVoiceConversation();   // נפתח מלחיצה, אז מותר לדבר ולהקשיב
+    }
+    function closeVoice() {
+      voiceToken++;
+      stopListening();
+      try { speechSynthesis.cancel(); } catch (e) {}
+      voiceModal.classList.add('hidden');
+      voiceModal.classList.remove('flex');
+      voiceStep = null;
+    }
+
+    // ---------- כפתורים ----------
+    document.getElementById('open-voice-btn').addEventListener('click', openVoice);
+    document.getElementById('mobile-fab-voice-btn').addEventListener('click', openVoice);
+    document.getElementById('voice-close-btn').addEventListener('click', closeVoice);
+    voiceModal.addEventListener('click', (e) => { if (e.target === voiceModal) closeVoice(); });
+    document.getElementById('voice-mic-btn').addEventListener('click', () => {
+      try { speechSynthesis.cancel(); } catch (e) {}
+      if (!voiceStep) { startVoiceConversation(); return; }
+      if (listening) { stopListening(); setVoiceState('לחצי על המיקרופון כדי לענות'); return; }
+      micAllowed = Boolean(SpeechRec);   // לחיצה ידנית — מנסים שוב את המיקרופון
+      startListening();
+    });
+    document.getElementById('voice-text-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('voice-text');
+      const text = input.value.trim();
+      if (!text || !voiceStep) return;
+      input.value = '';
+      stopListening();
+      try { speechSynthesis.cancel(); } catch (err) {}
+      handleAnswer(text);
+    });
+    document.getElementById('voice-skip-btn').addEventListener('click', skipStep);
+    document.getElementById('voice-actions').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-voice-act]');
+      if (!b) return;
+      const act = b.dataset.voiceAct;
+      if (act === 'save') saveVoiceTask();
+      if (act === 'form') openDraftInForm();
+      if (act === 'restart') startVoiceConversation();
+      if (act === 'another') startVoiceConversation();
+      if (act === 'gcal' && voiceDraft.calEvent) window.open(googleCalendarUrl(voiceDraft.calEvent), '_blank');
+      if (act === 'ics' && voiceDraft.calEvent) { downloadIcs(voiceDraft.calEvent); showToast('פתחי את הקובץ שירד — הוא ייפתח ביומן'); }
+    });
 
     // Backup / Import Modal Listeners
     const backupModal = document.getElementById('backup-modal');
